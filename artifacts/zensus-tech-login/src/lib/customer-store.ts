@@ -174,17 +174,27 @@ export function getDynamicCustomers(): CustomerData[] {
   return _dynamicCustomers;
 }
 
-/** Fetch customers from the live /api/v1/customers endpoint and populate store. */
+/** Fetch customers from the live /api/v1/customers endpoint and populate store (strictly scoped to current session tenant). */
 export async function loadCustomersFromAPI(): Promise<CustomerData[]> {
+  const sessionTenantId = typeof window !== 'undefined' ? (sessionStorage.getItem('azure_tenant_id') || '').trim() : '';
+  const userEmail = typeof window !== 'undefined' ? (sessionStorage.getItem('auth_email') || '').trim() : '';
   try {
-    const res = await fetch('/api/v1/customers');
+    const headers: Record<string, string> = {};
+    if (sessionTenantId) headers['X-Tenant-Id'] = sessionTenantId;
+    if (userEmail) headers['X-User-Email'] = userEmail;
+    const res = await fetch('/api/v1/customers', { headers });
     if (res.ok) {
       const data = await res.json();
-      const rawList: any[] = Array.isArray(data.customers) ? data.customers : [];
+      let rawList: any[] = Array.isArray(data.customers) ? data.customers : [];
+      if (sessionTenantId) {
+        rawList = rawList.filter((raw: any) => (raw.tenantId || raw.tenant_id || '') === sessionTenantId);
+      }
       if (rawList.length > 0) {
         _dynamicCustomers = rawList.map((raw, idx) => buildCustomerFromSession(raw, idx));
         _customersLoaded = true;
-        if (!sessionStorage.getItem(CUSTOMER_STORAGE_KEY) && _dynamicCustomers.length > 0) {
+        if (sessionTenantId) {
+          sessionStorage.setItem(CUSTOMER_STORAGE_KEY, _dynamicCustomers[0].id);
+        } else if (!sessionStorage.getItem(CUSTOMER_STORAGE_KEY) && _dynamicCustomers.length > 0) {
           sessionStorage.setItem(CUSTOMER_STORAGE_KEY, _dynamicCustomers[0].id);
           sessionStorage.setItem('azure_tenant_id', _dynamicCustomers[0].tenantId);
         }
@@ -241,8 +251,23 @@ export function setActiveCustomerId(id: string): void {
 }
 
 export function getActiveCustomer(): CustomerData {
+  const sessionTenantId = typeof window !== 'undefined' ? (sessionStorage.getItem('azure_tenant_id') || '').trim() : '';
   if (_dynamicCustomers.length === 0) {
     seedFromSession();
+  }
+  if (sessionTenantId) {
+    const byTenant = _dynamicCustomers.find(c => c.tenantId === sessionTenantId);
+    if (byTenant) return byTenant;
+    // Never return another tenant's customer when sessionTenantId is known
+    const clientId = sessionStorage.getItem('azure_client_id') || '';
+    let org: any = {};
+    try {
+      const raw = sessionStorage.getItem('azure_org_details');
+      if (raw) org = JSON.parse(raw);
+    } catch {}
+    const scoped = buildCustomerFromSession({ tenantId: sessionTenantId, clientId, organization: org }, 0);
+    _dynamicCustomers = [scoped];
+    return scoped;
   }
   const id = getActiveCustomerId();
   let found = _dynamicCustomers.find(c => c.id === id) || _dynamicCustomers[0];

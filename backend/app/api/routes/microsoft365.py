@@ -5,8 +5,8 @@ with data permanently stored and synchronized into PostgreSQL.
 """
 import os
 import psycopg
-from typing import Dict, Any, List
-from fastapi import APIRouter, HTTPException, Depends
+from typing import Dict, Any, List, Optional
+from fastapi import APIRouter, HTTPException, Depends, Request
 
 from app.api.models.responses import LicenseUsageResponse, GovernanceItem
 from app.core.exceptions import AzureAPIError, TokenError
@@ -80,12 +80,16 @@ async def get_microsoft0365_secure_score_details(
 
 @router.get("/checks", tags=["05 · Microsoft 365"], summary="Get 22 ZenAIOps M365 Managed Checks from Database")
 async def get_m365_checks(
-    tenant_id: str = "9414ece9-9039-40b7-a6a7-7ecbe7409245"
+    request: Request,
+    tenant_id: Optional[str] = None,
 ):
     """
     Returns all 22+ ZenAIOps M365 Managed Services checks stored in PostgreSQL database.
     If database checks are empty, runs live sync against Azure Graph API first.
     """
+    tenant_id = (tenant_id or request.headers.get("X-Tenant-Id") or "").strip()
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Missing tenant_id or X-Tenant-Id header")
     try:
         checks_list = []
         with psycopg.connect(DB_URL) as conn:
@@ -116,7 +120,7 @@ async def get_m365_checks(
         if not checks_list:
             sync_service = M365SyncService(tenant_id=tenant_id)
             await sync_service.sync_all()
-            return await get_m365_checks(tenant_id=tenant_id)
+            return await get_m365_checks(request=request, tenant_id=tenant_id)
 
         return {
             "success": True,
@@ -131,11 +135,15 @@ async def get_m365_checks(
 
 @router.get("/executive_report", tags=["05 · Microsoft 365"], summary="Get Executive Report Scorecard from Database")
 async def get_m365_executive_report(
-    tenant_id: str = "9414ece9-9039-40b7-a6a7-7ecbe7409245"
+    request: Request,
+    tenant_id: Optional[str] = None,
 ):
     """
     Returns the comprehensive M365 Executive Report scorecard stored in PostgreSQL.
     """
+    tenant_id = (tenant_id or request.headers.get("X-Tenant-Id") or "").strip()
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Missing tenant_id or X-Tenant-Id header")
     try:
         report = None
         with psycopg.connect(DB_URL) as conn:
@@ -198,11 +206,15 @@ async def get_m365_executive_report(
 @router.post("/sync", tags=["05 · Microsoft 365"], summary="Sync live M365 data from Azure Graph to Database")
 @router.get("/sync", tags=["05 · Microsoft 365"], summary="Sync live M365 data from Azure Graph to Database")
 async def sync_m365_live_data(
-    tenant_id: str = "9414ece9-9039-40b7-a6a7-7ecbe7409245"
+    request: Request,
+    tenant_id: Optional[str] = None,
 ):
     """
     Forces live synchronization of all Microsoft Graph tenant data directly into PostgreSQL.
     """
+    tenant_id = (tenant_id or request.headers.get("X-Tenant-Id") or "").strip()
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Missing tenant_id or X-Tenant-Id header")
     try:
         sync_service = M365SyncService(tenant_id=tenant_id)
         result = await sync_service.sync_all()
@@ -214,11 +226,15 @@ async def sync_m365_live_data(
 
 @router.get("/licenses", tags=["05 · Microsoft 365"], summary="List all subscribed licenses from Database")
 async def get_db_licenses(
-    tenant_id: str = "9414ece9-9039-40b7-a6a7-7ecbe7409245"
+    request: Request,
+    tenant_id: Optional[str] = None,
 ):
     """
     Returns all subscribed licenses for tenant categorized by license family from PostgreSQL.
     """
+    tenant_id = (tenant_id or request.headers.get("X-Tenant-Id") or "").strip()
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Missing tenant_id or X-Tenant-Id header")
     try:
         items = []
         with psycopg.connect(DB_URL) as conn:

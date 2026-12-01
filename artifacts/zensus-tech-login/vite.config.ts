@@ -48,25 +48,25 @@ function loadJson(name: string): any {
   return null;
 }
 
+function getRequestTenantId(req: any): string {
+  const hdr = req?.headers?.['x-tenant-id'];
+  if (typeof hdr === 'string' && hdr.trim()) return hdr.trim();
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const q = url.searchParams.get('tenant_id');
+    if (q && q.trim()) return q.trim();
+  } catch {}
+  return '';
+}
+
 function loadSessionCreds(tenantId?: string): { tenantId: string; clientId: string; clientSecret: string } | null {
   try {
+    const tid = (tenantId || '').trim();
+    if (!tid) return null; // Strict multi-tenant isolation: never guess another tenant's credentials
     const sessions = loadJson('sessions.json');
     if (!sessions) return null;
-    if (tenantId && sessions[tenantId]) {
-      const s = sessions[tenantId];
-      if (s.client_id && s.client_secret && s.tenant_id) {
-        return { tenantId: s.tenant_id, clientId: s.client_id, clientSecret: s.client_secret };
-      }
-      return null;
-    }
-    const mostRecentlyUpdated = Object.entries(sessions)
-      .sort(([, left]: any, [, right]: any) => {
-        const leftUpdated = Date.parse(left.updated_at || '');
-        const rightUpdated = Date.parse(right.updated_at || '');
-        return (Number.isFinite(rightUpdated) ? rightUpdated : 0) - (Number.isFinite(leftUpdated) ? leftUpdated : 0);
-      });
-    for (const [tid, session] of mostRecentlyUpdated) {
-      const s: any = session;
+    if (sessions[tid]) {
+      const s = sessions[tid];
       if (s.client_id && s.client_secret && s.tenant_id) {
         return { tenantId: s.tenant_id, clientId: s.client_id, clientSecret: s.client_secret };
       }
@@ -408,8 +408,9 @@ function azureVerificationPlugin() {
       server.middlewares.use('/api/v1/subscriptions', async (req: any, res: any) => {
         if (req.method !== 'GET') return;
         const url = new URL(req.url, 'http://localhost');
+        const reqTenantId = getRequestTenantId(req);
         let mgmtToken = (req.headers['authorization'] || '').replace('Bearer ', '').trim();
-        const creds = loadSessionCreds();
+        const creds = loadSessionCreds(reqTenantId);
         if (!mgmtToken && creds) {
           try { mgmtToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://management.azure.com/.default'); } catch {}
         }
@@ -448,14 +449,21 @@ function azureVerificationPlugin() {
         }
         if (req.method !== 'GET') return;
 
-        const creds = loadSessionCreds();
+        const reqTenantId = getRequestTenantId(req);
+        const creds = loadSessionCreds(reqTenantId);
         let graphError = '';
 
         // TIER 1: Microsoft Graph API (User.Read.All)
-        if (creds) {
+        let tier1GraphToken = (req.headers['x-graph-token'] || '').trim();
+        if (!tier1GraphToken && creds) {
           try {
-            const graphToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://graph.microsoft.com/.default');
-            console.log('[tenant/users] TIER 1: Trying Microsoft Graph /users...');
+            tier1GraphToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://graph.microsoft.com/.default');
+          } catch {}
+        }
+        if (tier1GraphToken) {
+          try {
+            const graphToken = tier1GraphToken;
+            console.log(`[tenant/users] TIER 1: Trying Microsoft Graph /users for tenant=${reqTenantId || 'token'}...`);
             const SKU_NAMES: Record<string, string> = {
               O365_BUSINESS_ESSENTIALS: 'Microsoft 365 Business Basic',
               O365_BUSINESS_PREMIUM: 'Microsoft 365 Business Standard',
@@ -813,9 +821,10 @@ function azureVerificationPlugin() {
       // ── GET /api/v1/tenant/applications ────────────────────────────────────
       server.middlewares.use('/api/v1/tenant/applications', async (req: any, res: any) => {
         if (req.method !== 'GET') return;
+        const reqTenantId = getRequestTenantId(req);
         let graphToken = (req.headers['x-graph-token'] || (req.headers['authorization'] || '').replace('Bearer ', '')).trim();
         if (!graphToken) {
-          const creds = loadSessionCreds();
+          const creds = loadSessionCreds(reqTenantId);
           if (creds) {
             try { graphToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://graph.microsoft.com/.default'); } catch {}
           }
@@ -831,16 +840,17 @@ function azureVerificationPlugin() {
           } catch (e: any) { console.warn('[tenant/apps] Graph failed:', e.message); }
         }
 
-        const fallbackApps = loadJson('applications.json') || [];
-        json(res, 200, { applications: fallbackApps, count: fallbackApps.length, liveData: true });
+        const fallbackApps = reqTenantId ? [] : (loadJson('applications.json') || []);
+        json(res, 200, { applications: fallbackApps, count: fallbackApps.length, liveData: false });
       });
 
       // ── GET /api/v1/tenant/groups ──────────────────────────────────────────
       server.middlewares.use('/api/v1/tenant/groups', async (req: any, res: any) => {
         if (req.method !== 'GET') return;
+        const reqTenantId = getRequestTenantId(req);
         let graphToken = (req.headers['x-graph-token'] || (req.headers['authorization'] || '').replace('Bearer ', '')).trim();
         if (!graphToken) {
-          const creds = loadSessionCreds();
+          const creds = loadSessionCreds(reqTenantId);
           if (creds) {
             try { graphToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://graph.microsoft.com/.default'); } catch {}
           }
@@ -856,16 +866,17 @@ function azureVerificationPlugin() {
           } catch (e: any) { console.warn('[tenant/groups] Graph failed:', e.message); }
         }
 
-        const fallbackGroups = loadJson('groups.json') || [];
-        json(res, 200, { groups: fallbackGroups, count: fallbackGroups.length, liveData: true });
+        const fallbackGroups = reqTenantId ? [] : (loadJson('groups.json') || []);
+        json(res, 200, { groups: fallbackGroups, count: fallbackGroups.length, liveData: false });
       });
 
       // ── GET /api/v1/tenant/devices ─────────────────────────────────────────
       server.middlewares.use('/api/v1/tenant/devices', async (req: any, res: any) => {
         if (req.method !== 'GET') return;
+        const reqTenantId = getRequestTenantId(req);
         let graphToken = (req.headers['x-graph-token'] || (req.headers['authorization'] || '').replace('Bearer ', '')).trim();
         if (!graphToken) {
-          const creds = loadSessionCreds();
+          const creds = loadSessionCreds(reqTenantId);
           if (creds) {
             try { graphToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://graph.microsoft.com/.default'); } catch {}
           }
@@ -881,16 +892,17 @@ function azureVerificationPlugin() {
           } catch (e: any) { console.warn('[tenant/devices] Graph failed:', e.message); }
         }
 
-        const fallbackDevices = loadJson('devices.json') || [];
-        json(res, 200, { devices: fallbackDevices, count: fallbackDevices.length, liveData: true });
+        const fallbackDevices = reqTenantId ? [] : (loadJson('devices.json') || []);
+        json(res, 200, { devices: fallbackDevices, count: fallbackDevices.length, liveData: false });
       });
 
       // ── GET /api/v1/tenant/organization ────────────────────────────────────
       server.middlewares.use('/api/v1/tenant/organization', async (req: any, res: any) => {
         if (req.method !== 'GET') return;
+        const reqTenantId = getRequestTenantId(req);
         let graphToken = (req.headers['x-graph-token'] || (req.headers['authorization'] || '').replace('Bearer ', '')).trim();
         if (!graphToken) {
-          const creds = loadSessionCreds();
+          const creds = loadSessionCreds(reqTenantId);
           if (creds) {
             try { graphToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://graph.microsoft.com/.default'); } catch {}
           }
@@ -931,23 +943,23 @@ function azureVerificationPlugin() {
                 devicesCount: typeof devicesCount === 'number' ? devicesCount : (devicesCount?.['@odata.count'] ?? 0),
               };
               console.log(`[tenant/org] Live org: ${enrichedOrg.displayName}, users=${enrichedOrg.usersCount}`);
-              saveJson('organization.json', enrichedOrg);
               json(res, 200, { organization: enrichedOrg, liveData: true });
               return;
             }
           } catch (e: any) { console.warn('[tenant/org] Graph fetch failed:', e.message); }
         }
-        const cached = loadJson('organization.json');
-        if (cached) { json(res, 200, { organization: cached, liveData: false }); return; }
-        json(res, 200, { organization: { displayName: 'ZensusTech', countryLetterCode: 'IN', primaryDomain: 'zensustech.com', city: 'Pune', state: 'MH', street: '', license: 'Microsoft Entra ID Free', usersCount: 0, groupsCount: 0, appsCount: 0, devicesCount: 0 }, liveData: false });
+        const cached = !reqTenantId ? loadJson('organization.json') : null;
+        if (cached && (!reqTenantId || cached.id === reqTenantId)) { json(res, 200, { organization: cached, liveData: false }); return; }
+        json(res, 200, { organization: null, liveData: false });
       });
 
       // ── GET /api/v1/tenant/audit-logs ──────────────────────────────────────
       server.middlewares.use('/api/v1/tenant/audit-logs', async (req: any, res: any) => {
         if (req.method !== 'GET') return;
+        const reqTenantId = getRequestTenantId(req);
         let graphToken = (req.headers['x-graph-token'] || (req.headers['authorization'] || '').replace('Bearer ', '')).trim();
         if (!graphToken) {
-          const creds = loadSessionCreds();
+          const creds = loadSessionCreds(reqTenantId);
           if (creds) {
             try { graphToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://graph.microsoft.com/.default'); } catch {}
           }
@@ -984,9 +996,10 @@ function azureVerificationPlugin() {
       // ── GET /api/v1/security/tenant-posture (Direct Microsoft Graph - No JSON) ──
       server.middlewares.use('/api/v1/security/tenant-posture', async (req: any, res: any) => {
         if (req.method !== 'GET') return;
+        const reqTenantId = getRequestTenantId(req);
         let graphToken = req.headers['x-graph-token'] || (req.headers['authorization'] || '').replace('Bearer ', '');
         if (!graphToken) {
-          const creds = loadSessionCreds();
+          const creds = loadSessionCreds(reqTenantId);
           if (creds) {
             try { graphToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://graph.microsoft.com/.default'); } catch {}
           }
@@ -1016,10 +1029,11 @@ function azureVerificationPlugin() {
       server.middlewares.use('/api/v1/security-audit-report', async (req: any, res: any) => {
         if (req.method !== 'GET') return;
         const url = new URL(req.url, 'http://localhost');
+        const reqTenantId = getRequestTenantId(req);
         const subscriptionId = url.searchParams.get('subscription_id') || '';
         let graphToken = (req.headers['x-graph-token'] || '').trim();
         let mgmtToken = (req.headers['authorization'] || '').replace('Bearer ', '').trim();
-        const creds = loadSessionCreds();
+        const creds = loadSessionCreds(reqTenantId);
         if (creds) {
           try {
             if (!mgmtToken) mgmtToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://management.azure.com/.default');
@@ -1181,10 +1195,16 @@ function azureVerificationPlugin() {
       // ZenAIOps M365 Check #01/#02/#03: License Inventory, Assigned vs Available, Unused
       server.middlewares.use('/api/v1/microsoft0365/license_and_usage_details', async (req: any, res: any) => {
         if (req.method !== 'GET') return;
-        const creds = loadSessionCreds();
-        if (creds) {
+        const reqTenantId = getRequestTenantId(req);
+        let graphToken = (req.headers['x-graph-token'] || '').trim();
+        if (!graphToken) {
+          const creds = loadSessionCreds(reqTenantId);
+          if (creds) {
+            try { graphToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://graph.microsoft.com/.default'); } catch {}
+          }
+        }
+        if (graphToken) {
           try {
-            const graphToken = await getAzureToken(creds.tenantId, creds.clientId, creds.clientSecret, 'https://graph.microsoft.com/.default');
             const skusData = await graphGet(graphToken, '/subscribedSkus', { '$select': 'skuId,skuPartNumber,consumedUnits,prepaidUnits,servicePlans' });
             const skus = (skusData || {}).value || [];
             if (skus.length > 0) {
@@ -1262,8 +1282,12 @@ function azureVerificationPlugin() {
 
       // ── GET /api/v1/microsoft0365/checks ──────────────────────────────────────
       server.middlewares.use('/api/v1/microsoft0365/checks', async (req: any, res: any) => {
+        const reqTenantId = getRequestTenantId(req);
         try {
-          const bRes = await fetch('http://127.0.0.1:8010/api/v1/microsoft0365/checks');
+          const qs = reqTenantId ? `?tenant_id=${encodeURIComponent(reqTenantId)}` : '';
+          const bRes = await fetch(`http://127.0.0.1:8010/api/v1/microsoft0365/checks${qs}`, {
+            headers: reqTenantId ? { 'X-Tenant-Id': reqTenantId } : {},
+          });
           if (bRes.ok) {
             const data = await bRes.json();
             json(res, 200, data);
@@ -1275,8 +1299,12 @@ function azureVerificationPlugin() {
 
       // ── GET /api/v1/microsoft0365/licenses ────────────────────────────────────
       server.middlewares.use('/api/v1/microsoft0365/licenses', async (req: any, res: any) => {
+        const reqTenantId = getRequestTenantId(req);
         try {
-          const bRes = await fetch('http://127.0.0.1:8010/api/v1/microsoft0365/licenses');
+          const qs = reqTenantId ? `?tenant_id=${encodeURIComponent(reqTenantId)}` : '';
+          const bRes = await fetch(`http://127.0.0.1:8010/api/v1/microsoft0365/licenses${qs}`, {
+            headers: reqTenantId ? { 'X-Tenant-Id': reqTenantId } : {},
+          });
           if (bRes.ok) {
             const data = await bRes.json();
             json(res, 200, data);
@@ -1288,8 +1316,13 @@ function azureVerificationPlugin() {
 
       // ── POST & GET /api/v1/microsoft0365/sync ─────────────────────────────────
       server.middlewares.use('/api/v1/microsoft0365/sync', async (req: any, res: any) => {
+        const reqTenantId = getRequestTenantId(req);
         try {
-          const bRes = await fetch('http://127.0.0.1:8010/api/v1/microsoft0365/sync', { method: 'POST' });
+          const qs = reqTenantId ? `?tenant_id=${encodeURIComponent(reqTenantId)}` : '';
+          const bRes = await fetch(`http://127.0.0.1:8010/api/v1/microsoft0365/sync${qs}`, {
+            method: 'POST',
+            headers: reqTenantId ? { 'X-Tenant-Id': reqTenantId } : {},
+          });
           if (bRes.ok) {
             const data = await bRes.json();
             json(res, 200, data);
@@ -1303,7 +1336,8 @@ function azureVerificationPlugin() {
       // ZenAIOps M365 Check #14: Defender / Secure Score
       server.middlewares.use('/api/v1/microsoft0365/secure/score', async (req: any, res: any) => {
         if (req.method !== 'GET') return;
-        const creds = loadSessionCreds();
+        const reqTenantId = getRequestTenantId(req);
+        const creds = loadSessionCreds(reqTenantId);
         const fallbackOverall = {
           currentScore: 68.0,
           maxScore: 100.0,
@@ -1536,12 +1570,16 @@ function azureVerificationPlugin() {
         }
       
       // -- GET /api/v1/customers --
-      // Returns all tenant sessions as live customer list (no hardcoded data)
+      // Returns tenant session strictly scoped to X-Tenant-Id (no cross-tenant leakage)
       server.middlewares.use('/api/v1/customers', async (req: any, res: any) => {
         if (req.method !== 'GET') { json(res, 405, { error: 'Method Not Allowed' }); return; }
         try {
+          const reqTenantId = getRequestTenantId(req);
           const sessions = loadJson('sessions.json') || {};
-          const tenantEntries = Object.entries(sessions);
+          let tenantEntries = Object.entries(sessions);
+          if (reqTenantId) {
+            tenantEntries = tenantEntries.filter(([tid, session]: any) => (session?.tenant_id || tid) === reqTenantId);
+          }
           if (tenantEntries.length === 0) {
             json(res, 200, { customers: [], count: 0, source: 'sessions' });
             return;

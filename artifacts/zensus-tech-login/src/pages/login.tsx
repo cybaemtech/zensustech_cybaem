@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useLocation } from 'wouter';
 import { ZohoAuthCard } from '@/components/ZohoAuthCard';
 import { login, signup } from '@/lib/auth-api';
+import { clearTenantSessionCache } from '@/lib/live-api';
 
 export function LoginPage({ initialMode: propMode }: { initialMode?: 'signin' | 'signup' } = {}) {
   const [location, setLocation] = useLocation();
@@ -16,6 +17,9 @@ export function LoginPage({ initialMode: propMode }: { initialMode?: 'signin' | 
     setIsSubmitting(true);
     try {
       const res = await login(userEmail, userPassword || '');
+
+      // Clear any previous tenant's cached data before setting this user's session
+      clearTenantSessionCache();
 
       // Store basic user info for ProtectedRoute checks
       if (res.user) {
@@ -33,6 +37,7 @@ export function LoginPage({ initialMode: propMode }: { initialMode?: 'signin' | 
         // Directly pre-load credentials and redirect to /dashboard
         sessionStorage.setItem('auth_email', userEmail);
         sessionStorage.setItem('azure_tenant_id', res.tenant.tenant_id);
+        sessionStorage.setItem('zensustech_active_customer_id', `cust-${res.tenant.tenant_id}`);
         if (res.tenant.client_id) {
           sessionStorage.setItem('azure_client_id', res.tenant.client_id);
         }

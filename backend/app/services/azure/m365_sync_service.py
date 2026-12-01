@@ -60,7 +60,7 @@ class M365SyncService:
                     cur.execute("""
                         SELECT client_id, client_secret, graph_token 
                         FROM sessions 
-                        WHERE tenant_id=%s OR graph_token IS NOT NULL 
+                        WHERE tenant_id=%s 
                         ORDER BY updated_at DESC LIMIT 1;
                     """, (self.tenant_id,))
                     row = cur.fetchone()

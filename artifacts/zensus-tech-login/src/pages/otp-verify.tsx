@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'wouter';
 import { ShieldCheck, RefreshCw, ArrowLeft, Check, Mail } from 'lucide-react';
 import { verifyOtp, resendOtp } from '@/lib/auth-api';
+import { clearTenantSessionCache } from '@/lib/live-api';
 
 export function OtpVerifyPage() {
   const [, setLocation] = useLocation();
@@ -87,6 +88,7 @@ export function OtpVerifyPage() {
       const res = await verifyOtp(email, otpCode);
       setSuccess('Email verified! Redirecting...');
       sessionStorage.removeItem('pending_verification_email');
+      clearTenantSessionCache();
       if (res.user) {
         sessionStorage.setItem('auth_user', JSON.stringify(res.user));
         sessionStorage.setItem('is_authenticated', 'true');
@@ -95,6 +97,7 @@ export function OtpVerifyPage() {
       // If user already has a tenant, skip /tent and go straight to dashboard
       if (res.has_tenant && res.tenant) {
         sessionStorage.setItem('azure_tenant_id', res.tenant.tenant_id);
+        sessionStorage.setItem('zensustech_active_customer_id', `cust-${res.tenant.tenant_id}`);
         if (res.tenant.client_id) {
           sessionStorage.setItem('azure_client_id', res.tenant.client_id);
         }
