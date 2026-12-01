@@ -866,14 +866,7 @@ export default function Dashboard() {
   }, [m365Threats]);
 
   const displayLicenseData = useMemo(() => {
-    if (licensesData && licensesData.length > 0) {
-      return licensesData;
-    }
-    return [
-      { key: 'FLOW_FREE', product: 'Microsoft Power Automate Free', license: 'Microsoft Power Automate Free', purchased: 10000, assigned: 1, available: 9999, unused: 9999, potentialSavings: '$0 (Free Service)' },
-      { key: 'POWER_BI_STANDARD', product: 'Power BI Standard (Free)', license: 'Power BI Standard (Free)', purchased: 1000000, assigned: 2, available: 999998, unused: 999998, potentialSavings: '$0 (Free Service)' },
-      { key: 'O365_BUSINESS_ESSENTIALS', product: 'Microsoft 365 Business Basic', license: 'Microsoft 365 Business Basic', purchased: 4, assigned: 4, available: 0, unused: 0, potentialSavings: '$0 (100% Utilized)' }
-    ];
+    return Array.isArray(licensesData) ? licensesData : [];
   }, [licensesData]);
 
   const mfaCoveragePercent = totalUsersCount > 0 ? Math.round((mfaEnabledCount / totalUsersCount) * 100) : 0;

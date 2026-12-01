@@ -1212,6 +1212,7 @@ function azureVerificationPlugin() {
                 'SPE_E3': 'Microsoft 365 E3', 'SPE_E5': 'Microsoft 365 E5',
                 'ENTERPRISEPACK': 'Office 365 E3', 'ENTERPRISEPREMIUM': 'Office 365 E5',
                 'BUSINESS_PREMIUM': 'Microsoft 365 Business Premium',
+                'SPB': 'Microsoft 365 Business Premium',
                 'O365_BUSINESS_ESSENTIALS': 'Microsoft 365 Business Basic',
                 'SMB_BUSINESS_ESSENTIALS': 'Microsoft 365 Business Basic',
                 'O365_BUSINESS_PREMIUM': 'Microsoft 365 Business Standard',
@@ -1227,8 +1228,9 @@ function azureVerificationPlugin() {
                 const consumed = sku.consumedUnits || 0;
                 const unused = Math.max(enabled - consumed, 0);
                 totalLicensed += enabled; totalConsumed += consumed;
+                const partUpper = String(sku.skuPartNumber || '').toUpperCase();
                 const prodName = FRIENDLY[sku.skuPartNumber] || sku.skuPartNumber;
-                const savings = unused === 0 ? '$0 (100% Utilized)' : ('FREE' in sku.skuPartNumber.toUpperCase() || 'STANDARD' in sku.skuPartNumber.toUpperCase() ? '$0 (Free Service)' : `$${(unused * 6).toFixed(2)}/mo`);
+                const savings = unused === 0 ? '$0 (100% Utilized)' : (partUpper.includes('FREE') || partUpper.includes('STANDARD') ? '$0 (Free Service)' : `$${(unused * 6).toFixed(2)}/mo`);
                 return {
                   key: sku.skuPartNumber,
                   product: prodName,
@@ -1264,19 +1266,11 @@ function azureVerificationPlugin() {
         }
         
         json(res, 200, {
-          success: true,
-          overallScore: 68,
-          tableData: [
-            { key: 'O365_BUSINESS_ESSENTIALS', product: 'Microsoft 365 Business Basic', license: 'Microsoft 365 Business Basic', purchased: 4, assigned: 4, unused: 0, potentialSavings: '$0 (100% Utilized)', totalLicenses: 4, usedLicenses: 4, availableLicenses: 0, usagePercent: 100 },
-            { key: 'POWER_BI_STANDARD', product: 'Microsoft Fabric (Free)', license: 'Microsoft Fabric (Free)', purchased: 1000000, assigned: 2, unused: 999998, potentialSavings: '$0 (Free Service)', totalLicenses: 1000000, usedLicenses: 2, availableLicenses: 999998, usagePercent: 0 },
-            { key: 'FLOW_FREE', product: 'Microsoft Power Automate Free', license: 'Microsoft Power Automate Free', purchased: 10000, assigned: 1, unused: 9999, potentialSavings: '$0 (Free Service)', totalLicenses: 10000, usedLicenses: 1, availableLicenses: 9999, usagePercent: 0 }
-          ],
-          summaryItems: [
-            { area: 'License Optimization', status: 'Savings Possible', color: 'gold', number: '1009997/1010004', note: 'Managed 1010004 total license units.' },
-            { area: 'Identity & Privileged Roles', status: '5 Admins Monitored', color: 'blue', number: '5/19', note: 'Privileged directory role holders (5 admins across 19 users) monitored under least privilege.' },
-            { area: 'Account Protection & MFA', status: '37% Protected', color: 'gold', number: '7/19', note: '7 of 19 accounts protected with Multi-Factor Authentication.' },
-            { area: 'Active Threat Defense', status: 'Healthy Posture', color: 'green', number: '100%', note: 'Continuous tenant monitoring and policy verification active.' }
-          ]
+          success: false,
+          overallScore: 0,
+          tableData: [],
+          summaryItems: [],
+          metricSummary: [],
         });
       });
 

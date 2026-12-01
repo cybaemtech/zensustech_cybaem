@@ -22,6 +22,7 @@ FRIENDLY_NAMES = {
     "SMB_BUSINESS_ESSENTIALS": "Microsoft 365 Business Basic",
     "O365_BUSINESS_PREMIUM": "Microsoft 365 Business Standard",
     "BUSINESS_PREMIUM": "Microsoft 365 Business Premium",
+    "SPB": "Microsoft 365 Business Premium",
     "ENTERPRISEPACK": "Office 365 E3",
     "ENTERPRISEPREMIUM": "Office 365 E5",
     "POWER_BI_STANDARD": "Microsoft Fabric (Free)",
@@ -107,30 +108,7 @@ class LicenseService:
                 logger.info(f"DB metric lookup: {dbe}")
 
             if not license_list:
-                status, color, number = "Optimized", "green", "4/4"
-                license_list = [
-                    {
-                        "license": "Microsoft 365 Business Basic",
-                        "purchased": 4,
-                        "assigned": 4,
-                        "unused": 0,
-                        "potentialSavings": "$0 (100% Utilized)"
-                    },
-                    {
-                        "license": "Microsoft Fabric (Free)",
-                        "purchased": 1000000,
-                        "assigned": 2,
-                        "unused": 999998,
-                        "potentialSavings": "$0 (Free Service)"
-                    },
-                    {
-                        "license": "Microsoft Power Automate Free",
-                        "purchased": 10000,
-                        "assigned": 1,
-                        "unused": 9999,
-                        "potentialSavings": "$0 (Free Service)"
-                    }
-                ]
+                status, color, number = "No Licenses", "gray", "0/0"
             elif total_unused_units > 0:
                 status, color = "Savings Possible", "red"
                 number = f"{total_unused_units}/{total_purchased_units}"
