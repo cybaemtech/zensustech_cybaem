@@ -110,8 +110,29 @@ const SIDEBAR_ITEMS = [
 // Toggle flag to show/hide Cloud Operations menu items (hidden per client request)
 const SHOW_CLOUD_OPERATIONS = false;
 
-const DEFAULT_ORG = { ...DEFAULT_ORG_DATA };
-const DEFAULT_STATS = { ...DEFAULT_DASHBOARD_STATS };
+const DEFAULT_ORG = {
+  displayName: '',
+  countryLetterCode: '',
+  primaryDomain: '',
+  city: '',
+  state: '',
+  street: '',
+  license: 'Microsoft Entra ID',
+  usersCount: 0,
+  groupsCount: 0,
+  appsCount: 0,
+  devicesCount: 0,
+};
+const DEFAULT_STATS = {
+  totalUsers: 0,
+  standardUsers: 0,
+  globalAdmins: 0,
+  mfaDisabled: 0,
+  compliant: 0,
+  totalApps: 0,
+  totalGroups: 0,
+  totalDevices: 0,
+};
 
 function formatRegisteredDate(dateStr?: string) {
   if (!dateStr) return '—';
@@ -182,8 +203,8 @@ export default function Dashboard() {
       const raw = sessionStorage.getItem('azure_org_details');
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed?.displayName && parsed.displayName !== 'Cybaem Tech') {
-          return { ...DEFAULT_ORG, ...parsed, usersCount: DEFAULT_ORG.usersCount };
+        if (parsed?.displayName) {
+          return { ...DEFAULT_ORG, ...parsed, usersCount: parsed.usersCount ?? 0 };
         }
       }
     } catch {}
@@ -196,14 +217,18 @@ export default function Dashboard() {
   });
 
   const [stats, setStats] = useState({ ...DEFAULT_STATS });
-  const [usersList, setUsersList] = useState<any[]>(DEFAULT_USERS);
+  const [usersList, setUsersList] = useState<any[]>([]);
   const [licensesData, setLicensesData] = useState<any[]>([]);
   const [applications, setApplications] = useState<any[]>(() => {
     try {
-      const cached = sessionStorage.getItem('azure_applications');
-      if (cached && JSON.parse(cached).length > 0) return JSON.parse(cached);
+      const cacheTid = sessionStorage.getItem('azure_cache_tenant_id');
+      const curTid = sessionStorage.getItem('azure_tenant_id');
+      if (cacheTid && curTid && cacheTid === curTid) {
+        const cached = sessionStorage.getItem('azure_applications');
+        if (cached && JSON.parse(cached).length > 0) return JSON.parse(cached);
+      }
     } catch {}
-    return DEFAULT_APPLICATIONS;
+    return [];
   });
   const [appSearch, setAppSearch] = useState('');
   const [copiedAppId, setCopiedAppId] = useState<string | null>(null);
@@ -224,16 +249,26 @@ export default function Dashboard() {
 
   const [groupsList, setGroupsList] = useState<any[]>(() => {
     try {
-      const c = sessionStorage.getItem('azure_groups');
-      return (c && JSON.parse(c).length > 0) ? JSON.parse(c) : DEFAULT_GROUPS;
-    } catch { return DEFAULT_GROUPS; }
+      const cacheTid = sessionStorage.getItem('azure_cache_tenant_id');
+      const curTid = sessionStorage.getItem('azure_tenant_id');
+      if (cacheTid && curTid && cacheTid === curTid) {
+        const c = sessionStorage.getItem('azure_groups');
+        return (c && JSON.parse(c).length > 0) ? JSON.parse(c) : [];
+      }
+    } catch {}
+    return [];
   });
 
   const [devicesList, setDevicesList] = useState<any[]>(() => {
     try {
-      const c = sessionStorage.getItem('azure_devices');
-      return (c && JSON.parse(c).length > 0) ? JSON.parse(c) : DEFAULT_DEVICES;
-    } catch { return DEFAULT_DEVICES; }
+      const cacheTid = sessionStorage.getItem('azure_cache_tenant_id');
+      const curTid = sessionStorage.getItem('azure_tenant_id');
+      if (cacheTid && curTid && cacheTid === curTid) {
+        const c = sessionStorage.getItem('azure_devices');
+        return (c && JSON.parse(c).length > 0) ? JSON.parse(c) : [];
+      }
+    } catch {}
+    return [];
   });
 
   const openDrilldownModal = (type: DrilldownType) => {
@@ -304,13 +339,17 @@ export default function Dashboard() {
   // Feed & Forensic Explorer state
   const [feedItems, setFeedItems] = useState<any[]>(() => {
     try {
-      const cached = sessionStorage.getItem('azure_audit_feed');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      const cacheTid = sessionStorage.getItem('azure_cache_tenant_id');
+      const curTid = sessionStorage.getItem('azure_tenant_id');
+      if (cacheTid && curTid && cacheTid === curTid) {
+        const cached = sessionStorage.getItem('azure_audit_feed');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
       }
     } catch {}
-    return DEFAULT_AUDIT_LOGS;
+    return [];
   });
   const [feedLoading, setFeedLoading] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
@@ -362,17 +401,17 @@ export default function Dashboard() {
           if (orgJson?.organization) {
             const o = orgJson.organization;
             const orgData = {
-              displayName: o.displayName || o.tenantName || DEFAULT_ORG.displayName,
-              countryLetterCode: o.countryLetterCode || o.country || DEFAULT_ORG.countryLetterCode,
-              primaryDomain: o.primaryDomain || o.domain || o.verifiedDomains?.[0]?.name || DEFAULT_ORG.primaryDomain,
-              city: o.city || DEFAULT_ORG.city,
-              state: o.state || DEFAULT_ORG.state,
-              street: o.street || DEFAULT_ORG.street,
-              license: o.license || DEFAULT_ORG.license,
-              usersCount: o.usersCount || DEFAULT_ORG.usersCount,
-              groupsCount: o.groupsCount || DEFAULT_ORG.groupsCount,
-              appsCount: o.appsCount || DEFAULT_ORG.appsCount,
-              devicesCount: o.devicesCount || DEFAULT_ORG.devicesCount,
+              displayName: o.displayName || o.tenantName || '',
+              countryLetterCode: o.countryLetterCode || o.country || '',
+              primaryDomain: o.primaryDomain || o.domain || o.verifiedDomains?.[0]?.name || '',
+              city: o.city || '',
+              state: o.state || '',
+              street: o.street || '',
+              license: o.license || 'Microsoft Entra ID',
+              usersCount: o.usersCount ?? 0,
+              groupsCount: o.groupsCount ?? 0,
+              appsCount: o.appsCount ?? 0,
+              devicesCount: o.devicesCount ?? 0,
             };
             setOrg(orgData);
             sessionStorage.setItem('azure_org_details', JSON.stringify(orgData));
@@ -443,7 +482,10 @@ export default function Dashboard() {
           }
           if (Array.isArray(appJson?.applications) && appJson.applications.length > 0) {
             setApplications(appJson.applications);
-            try { sessionStorage.setItem('azure_applications', JSON.stringify(appJson.applications)); } catch {}
+            try {
+              sessionStorage.setItem('azure_cache_tenant_id', sessionStorage.getItem('azure_tenant_id') || '');
+              sessionStorage.setItem('azure_applications', JSON.stringify(appJson.applications));
+            } catch {}
           }
         } catch {}
       }
@@ -456,7 +498,10 @@ export default function Dashboard() {
             setGroupsList(gJson.groups);
             setStats((prev: any) => ({ ...prev, totalGroups: gJson.groups.length }));
             setOrg((prev: any) => ({ ...prev, groupsCount: gJson.groups.length }));
-            try { sessionStorage.setItem('azure_groups', JSON.stringify(gJson.groups)); } catch {}
+            try {
+              sessionStorage.setItem('azure_cache_tenant_id', sessionStorage.getItem('azure_tenant_id') || '');
+              sessionStorage.setItem('azure_groups', JSON.stringify(gJson.groups));
+            } catch {}
           }
         } catch {}
       }
@@ -469,7 +514,10 @@ export default function Dashboard() {
             setDevicesList(dJson.devices);
             setStats((prev: any) => ({ ...prev, totalDevices: dJson.devices.length }));
             setOrg((prev: any) => ({ ...prev, devicesCount: dJson.devices.length }));
-            try { sessionStorage.setItem('azure_devices', JSON.stringify(dJson.devices)); } catch {}
+            try {
+              sessionStorage.setItem('azure_cache_tenant_id', sessionStorage.getItem('azure_tenant_id') || '');
+              sessionStorage.setItem('azure_devices', JSON.stringify(dJson.devices));
+            } catch {}
           }
         } catch {}
       }
@@ -480,7 +528,7 @@ export default function Dashboard() {
           const usersJson = await usersRes.value.json();
           const rawUsers = (usersRes.value.ok && Array.isArray(usersJson?.users) && usersJson.users.length > 0)
             ? usersJson.users
-            : DEFAULT_USERS;
+            : [];
           setIsLiveGraph(Boolean(usersJson?.liveData || usersJson?.source === 'graph'));
           setDataSource(usersJson?.source || 'cache-json');
           setLastFetchedAt(usersJson?.fetchedAt || usersJson?.cachedAt || new Date().toISOString());
@@ -517,16 +565,16 @@ export default function Dashboard() {
           setOrg((prev: any) => ({ ...prev, usersCount: total }));
         } catch (e: any) {
           setIsLiveGraph(false);
-          setUsersList(DEFAULT_USERS);
+          setUsersList([]);
           setGraphError(e.message);
         }
       } else {
         setIsLiveGraph(false);
-        setUsersList(DEFAULT_USERS);
+        setUsersList([]);
       }
     } catch (e: any) {
       setIsLiveGraph(false);
-      setUsersList(DEFAULT_USERS);
+      setUsersList([]);
       setGraphError(e.message);
     } finally {
       setIsRefreshing(false);
@@ -749,7 +797,7 @@ export default function Dashboard() {
   const standardUsersCount = Math.max(0, totalUsersCount - adminCount);
 
   const roleBreakdown = useMemo(() => {
-    const list = usersList && usersList.length > 0 ? usersList : DEFAULT_USERS;
+    const list = usersList || [];
     return [
       {
         role: 'Standard User',
@@ -792,7 +840,7 @@ export default function Dashboard() {
   }, [usersList]);
 
   const adminRolesData = useMemo(() => {
-    const list = usersList && usersList.length > 0 ? usersList : DEFAULT_USERS;
+    const list = usersList || [];
     return roleBreakdown.map(rb => {
       const roleUsers = list.filter((u: any) => {
         const r = (u.role || (Array.isArray(u.roles) ? u.roles.join(', ') : '')).trim().toLowerCase();
