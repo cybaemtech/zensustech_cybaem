@@ -359,6 +359,7 @@ export default function Dashboard() {
   const [investigationTime, setInvestigationTime] = useState<'24H'|'7D'|'30D'>('24H');
   const [showUsersTable, setShowUsersTable] = useState(false);
   const [userInactivityFilter, setUserInactivityFilter] = useState<'ALL' | 'ACTIVE' | '15_29' | '30_PLUS' | 'ALL_INACTIVE'>('ALL');
+  const [selectedLicensePlan, setSelectedLicensePlan] = useState<string>('ALL');
 
   const filteredApps = useMemo(() => {
     if (!appSearch.trim()) return applications;
@@ -2662,64 +2663,213 @@ export default function Dashboard() {
                   </div>
                 </div>
 
-                {/* Card: License Optimization & Cost Management (Shown on Top) */}
-                <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
-                  <div className="text-slate-800 font-bold text-sm mb-4">
-                    License Optimization &amp; Cost Management
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left">
-                      <thead>
-                        <tr className="border-b border-slate-100 text-[0.7rem] uppercase tracking-wider text-slate-400 font-semibold">
-                          <th className="py-3 px-4">License Type</th>
-                          <th className="py-3 px-4">Purchased</th>
-                          <th className="py-3 px-4">Assigned</th>
-                          <th className="py-3 px-4">Available</th>
-                          <th className="py-3 px-4">Potential Savings</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-xs">
-                        {displayLicenseData.map((lic: any, idx: number) => {
-                          const purchased = lic.purchased ?? lic.totalLicenses ?? 0;
-                          const assigned = lic.assigned ?? lic.usedLicenses ?? 0;
-                          const available = lic.available ?? lic.unused ?? lic.availableLicenses ?? 0;
-                          const savings = lic.potentialSavings || (available === 0 ? '$0 (100% Utilized)' : '$0 (Free Service)');
-                          return (
-                            <tr
-                              key={lic.key || lic.license || lic.product || idx}
-                              onClick={() => handleLicenseClick(lic)}
-                              className="hover:bg-indigo-50/50 cursor-pointer transition-colors group"
-                              title={`Click to inspect ${lic.product || lic.license || lic.key} allocation`}
-                            >
-                              <td className="py-3.5 px-4 font-bold text-slate-800 group-hover:text-indigo-600 transition-colors flex items-center gap-1.5">
-                                <span>{lic.product || lic.license || lic.key}</span>
-                                <ExternalLink className="h-3 w-3 text-slate-400 group-hover:text-indigo-500 opacity-0 group-hover:opacity-100 transition-all" />
-                              </td>
-                              <td className="py-3.5 px-4 font-semibold text-slate-700">{purchased.toLocaleString()}</td>
-                              <td className="py-3.5 px-4 font-semibold text-slate-700">
-                                <span className="inline-flex items-center gap-1.5">
-                                  <span>{assigned.toLocaleString()}</span>
-                                  {assigned > 0 && (
-                                    <span className="text-[0.65rem] font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded group-hover:bg-indigo-100 transition-colors">
-                                      View users
-                                    </span>
-                                  )}
-                                </span>
-                              </td>
-                              <td className="py-3.5 px-4 font-semibold text-slate-700">{available.toLocaleString()}</td>
-                              <td className="py-3.5 px-4 font-bold text-[#52c41a]">{savings}</td>
+                {/* Card: License Optimization & Cost Management (Plan-Wise Summary + Table) */}
+                {(() => {
+                  const normalizeLicName = (lic: any): string => {
+                    const raw = String(lic.product || lic.license || lic.key || '').trim();
+                    if (raw.toUpperCase() === 'SPB' || String(lic.key || '').toUpperCase() === 'SPB') {
+                      return 'Microsoft 365 Business Premium';
+                    }
+                    return raw;
+                  };
+                  const classifyM365Plan = (lic: any): string => {
+                    const text = `${lic.key || ''} ${normalizeLicName(lic)}`.toUpperCase();
+                    if (text.includes('FREE') || text.includes('FLOW_FREE') || text.includes('POWER_BI_STANDARD') || text.includes('FABRIC') || text.includes('EXPLORATORY')) {
+                      return 'Free / Apps';
+                    }
+                    if (text.includes('BUSINESS') || text.includes('SPB') || text.includes('O365_BUSINESS') || text.includes('SMB_BUSINESS')) {
+                      return 'Business Plan';
+                    }
+                    if (text.includes('E1') || text.includes('E3') || text.includes('E5') || text.includes('ENTERPRISE') || text.includes('SPE_E')) {
+                      return 'Enterprise Plan';
+                    }
+                    if (text.includes('F1') || text.includes('F3') || text.includes('FRONTLINE') || text.includes('A1') || text.includes('A3') || text.includes('A5')) {
+                      return 'Frontline / Edu';
+                    }
+                    if (text.includes('AAD_PREMIUM') || text.includes('DEFENDER') || text.includes('INTUNE') || text.includes('COPILOT') || text.includes('EMS')) {
+                      return 'Security & Add-On';
+                    }
+                    return 'Other Plans';
+                  };
+
+                  const enrichedLicenses = displayLicenseData
+                    .map((lic: any) => ({
+                      ...lic,
+                      displayProduct: normalizeLicName(lic),
+                      planGroup: classifyM365Plan(lic),
+                      purchasedNum: Number(lic.purchased ?? lic.totalLicenses ?? 0),
+                      assignedNum: Number(lic.assigned ?? lic.usedLicenses ?? 0),
+                      availableNum: Number(lic.available ?? lic.unused ?? lic.availableLicenses ?? 0),
+                    }))
+                    .sort((a: any, b: any) => {
+                      const aFree = a.planGroup === 'Free / Apps' ? 1 : 0;
+                      const bFree = b.planGroup === 'Free / Apps' ? 1 : 0;
+                      if (aFree !== bFree) return aFree - bFree;
+                      return b.assignedNum - a.assignedNum;
+                    });
+
+                  const planGroupsMap = new Map<string, { plan: string; skus: number; purchased: number; assigned: number; available: number }>();
+                  for (const item of enrichedLicenses) {
+                    const cur = planGroupsMap.get(item.planGroup) || { plan: item.planGroup, skus: 0, purchased: 0, assigned: 0, available: 0 };
+                    cur.skus += 1;
+                    cur.purchased += item.purchasedNum;
+                    cur.assigned += item.assignedNum;
+                    cur.available += item.availableNum;
+                    planGroupsMap.set(item.planGroup, cur);
+                  }
+                  const planSummaries = Array.from(planGroupsMap.values());
+                  const visibleLicenses = selectedLicensePlan === 'ALL'
+                    ? enrichedLicenses
+                    : enrichedLicenses.filter((l: any) => l.planGroup === selectedLicensePlan);
+
+                  return (
+                    <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <div className="text-slate-800 font-bold text-sm">
+                            License Optimization &amp; Cost Management
+                          </div>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            M365 plan-wise license summary — click a plan card to filter or any license row to view assigned users
+                          </p>
+                        </div>
+                        {selectedLicensePlan !== 'ALL' && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedLicensePlan('ALL')}
+                            className="text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 py-1 rounded-lg transition-colors cursor-pointer self-start sm:self-auto"
+                          >
+                            Show All Plans ({enrichedLicenses.length})
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Plan-Wise Summary Cards */}
+                      {planSummaries.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          {planSummaries.map((ps) => {
+                            const isSelected = selectedLicensePlan === ps.plan;
+                            const isFree = ps.plan === 'Free / Apps';
+                            const utilPct = ps.purchased > 0 ? Math.min(100, Math.round((ps.assigned / ps.purchased) * 100)) : 0;
+                            return (
+                              <button
+                                key={ps.plan}
+                                type="button"
+                                onClick={() => setSelectedLicensePlan(prev => prev === ps.plan ? 'ALL' : ps.plan)}
+                                className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-indigo-50/80 border-indigo-400 ring-2 ring-indigo-200 shadow-xs'
+                                    : isFree
+                                    ? 'bg-slate-50/70 border-slate-200 hover:border-slate-300'
+                                    : 'bg-gradient-to-br from-sky-50/60 to-indigo-50/40 border-sky-200/80 hover:border-indigo-300'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <span className={`text-[0.68rem] font-extrabold uppercase tracking-wider ${
+                                    isFree ? 'text-slate-500' : 'text-indigo-700'
+                                  }`}>
+                                    {ps.plan}
+                                  </span>
+                                  <span className="text-[0.65rem] font-bold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
+                                    {ps.skus} SKU{ps.skus > 1 ? 's' : ''}
+                                  </span>
+                                </div>
+                                <div className="flex items-baseline gap-1.5">
+                                  <span className="text-xl font-black text-slate-900">{ps.assigned.toLocaleString()}</span>
+                                  <span className="text-xs text-slate-400 font-semibold">/ {ps.purchased.toLocaleString()} seats</span>
+                                </div>
+                                <div className="w-full bg-slate-200/70 rounded-full h-1.5 mt-2 overflow-hidden">
+                                  <div
+                                    className={`h-1.5 rounded-full transition-all ${
+                                      isFree ? 'bg-slate-400' : utilPct >= 90 ? 'bg-emerald-500' : 'bg-indigo-500'
+                                    }`}
+                                    style={{ width: `${isFree && utilPct === 0 && ps.assigned > 0 ? 4 : utilPct}%` }}
+                                  />
+                                </div>
+                                <div className="flex items-center justify-between text-[0.65rem] text-slate-500 mt-1.5 font-medium">
+                                  <span>{isFree ? 'Free Service' : `${utilPct}% utilized`}</span>
+                                  <span>{ps.available.toLocaleString()} available</span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left">
+                          <thead>
+                            <tr className="border-b border-slate-100 text-[0.7rem] uppercase tracking-wider text-slate-400 font-semibold">
+                              <th className="py-3 px-4">License Type</th>
+                              <th className="py-3 px-4">M365 Plan</th>
+                              <th className="py-3 px-4">Purchased</th>
+                              <th className="py-3 px-4">Assigned</th>
+                              <th className="py-3 px-4">Available</th>
+                              <th className="py-3 px-4">Potential Savings</th>
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className="flex justify-end items-center gap-1.5 mt-4 pt-2">
-                    <button className="h-6 w-6 rounded border border-slate-200 text-slate-400 flex items-center justify-center text-xs hover:bg-slate-50">&lt;</button>
-                    <button className="h-6 w-6 rounded border border-blue-500 bg-white text-blue-600 font-semibold flex items-center justify-center text-xs shadow-xs">1</button>
-                    <button className="h-6 w-6 rounded border border-slate-200 text-slate-400 flex items-center justify-center text-xs hover:bg-slate-50">&gt;</button>
-                  </div>
-                </div>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 text-xs">
+                            {visibleLicenses.length === 0 ? (
+                              <tr>
+                                <td colSpan={6} className="py-8 text-center text-slate-400">
+                                  No licenses found for this tenant.
+                                </td>
+                              </tr>
+                            ) : (
+                              visibleLicenses.map((lic: any, idx: number) => {
+                                const purchased = lic.purchasedNum;
+                                const assigned = lic.assignedNum;
+                                const available = lic.availableNum;
+                                const savings = lic.potentialSavings || (available === 0 ? '$0 (100% Utilized)' : '$0 (Free Service)');
+                                const isFree = lic.planGroup === 'Free / Apps';
+                                return (
+                                  <tr
+                                    key={lic.key || lic.displayProduct || idx}
+                                    onClick={() => handleLicenseClick({ ...lic, product: lic.displayProduct, license: lic.displayProduct })}
+                                    className="hover:bg-indigo-50/50 cursor-pointer transition-colors group"
+                                    title={`Click to inspect ${lic.displayProduct} allocation & assigned users`}
+                                  >
+                                    <td className="py-3.5 px-4 font-bold text-slate-800 group-hover:text-indigo-600 transition-colors flex items-center gap-1.5">
+                                      <span>{lic.displayProduct}</span>
+                                      <ExternalLink className="h-3 w-3 text-slate-400 group-hover:text-indigo-500 opacity-0 group-hover:opacity-100 transition-all" />
+                                    </td>
+                                    <td className="py-3.5 px-4">
+                                      <span className={`px-2 py-0.5 rounded-md text-[0.65rem] font-bold border ${
+                                        isFree
+                                          ? 'bg-slate-50 text-slate-600 border-slate-200'
+                                          : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                      }`}>
+                                        {lic.planGroup}
+                                      </span>
+                                    </td>
+                                    <td className="py-3.5 px-4 font-semibold text-slate-700">{purchased.toLocaleString()}</td>
+                                    <td className="py-3.5 px-4 font-semibold text-slate-700">
+                                      <span className="inline-flex items-center gap-1.5">
+                                        <span>{assigned.toLocaleString()}</span>
+                                        {assigned > 0 && (
+                                          <span className="text-[0.65rem] font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded group-hover:bg-indigo-100 transition-colors">
+                                            View users
+                                          </span>
+                                        )}
+                                      </span>
+                                    </td>
+                                    <td className="py-3.5 px-4 font-semibold text-slate-700">{available.toLocaleString()}</td>
+                                    <td className="py-3.5 px-4 font-bold text-[#52c41a]">{savings}</td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="flex justify-end items-center gap-1.5 mt-4 pt-2">
+                        <button className="h-6 w-6 rounded border border-slate-200 text-slate-400 flex items-center justify-center text-xs hover:bg-slate-50">&lt;</button>
+                        <button className="h-6 w-6 rounded border border-blue-500 bg-white text-blue-600 font-semibold flex items-center justify-center text-xs shadow-xs">1</button>
+                        <button className="h-6 w-6 rounded border border-slate-200 text-slate-400 flex items-center justify-center text-xs hover:bg-slate-50">&gt;</button>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Benchmark and Threat Defense Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-6">

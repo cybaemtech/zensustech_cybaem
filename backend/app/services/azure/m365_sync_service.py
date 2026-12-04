@@ -27,6 +27,7 @@ SKU_FRIENDLY_NAMES = {
     "SMB_BUSINESS_ESSENTIALS": "Microsoft 365 Business Basic",
     "O365_BUSINESS_PREMIUM": "Microsoft 365 Business Standard",
     "BUSINESS_PREMIUM": "Microsoft 365 Business Premium",
+    "SPB": "Microsoft 365 Business Premium",
     "POWER_BI_STANDARD": "Microsoft Fabric (Free)",
     "FLOW_FREE": "Microsoft Power Automate Free",
     "ENTERPRISEPACK": "Office 365 E3",
