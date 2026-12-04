@@ -67,8 +67,8 @@ async def get_subscriptions(
         subscriptions = await SubscriptionService.get_subscriptions(token)
         return {"value": subscriptions}
     except Exception as e:
-        logger.error(f"Subscription fetch error: {str(e)}")
-        raise HTTPException(status_code=500, detail="Failed to fetch subscriptions")
+        logger.warning(f"Subscription fetch returned empty/warning: {str(e)}")
+        return {"value": [], "count": {"type": "Total", "value": 0}, "warning": str(e)}
 
 @router.get("/subscriptions/{subscription_id}/metadata", tags=["02 · Subscriptions & Access"], summary="Get subscription metadata")
 async def get_subscription_metadata(

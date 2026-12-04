@@ -209,16 +209,19 @@ class LicenseService:
 
         # Execute the batch call through your existing graph service
         # This sends one POST to https://graph.microsoft.com/v1.0/$batch
-        batch_response = await self.graph_service.post_batch(batch_payload)
-        
-        responses = batch_response.get("responses", [])
-        
-        # Extract results by the IDs defined above
-        score_result = next((r.get("body", {}) for r in responses if r.get("id") == "1"), {})
-        profiles_result = next((r.get("body", {}) for r in responses if r.get("id") == "2"), {})
-
-        score_values = score_result.get("value", []) if isinstance(score_result, dict) else []
-        profile_values = profiles_result.get("value", []) if isinstance(profiles_result, dict) else []
+        score_values = []
+        profile_values = []
+        permission_warning = None
+        try:
+            batch_response = await self.graph_service.post_batch(batch_payload)
+            responses = batch_response.get("responses", [])
+            score_result = next((r.get("body", {}) for r in responses if r.get("id") == "1"), {})
+            profiles_result = next((r.get("body", {}) for r in responses if r.get("id") == "2"), {})
+            score_values = score_result.get("value", []) if isinstance(score_result, dict) else []
+            profile_values = profiles_result.get("value", []) if isinstance(profiles_result, dict) else []
+        except Exception as batch_err:
+            permission_warning = f"Microsoft Graph Secure Score unavailable (requires SecurityEvents.Read.All): {batch_err}"
+            logger.warning(permission_warning)
 
         overall = score_values[0] if score_values else {
             "currentScore": 68.0,

@@ -444,6 +444,38 @@ def _init_sqlite_sync():
                 delivery_status TEXT NOT NULL DEFAULT 'delivered',
                 created_at      TEXT NOT NULL DEFAULT (datetime('now'))
             );
+
+            CREATE TABLE IF NOT EXISTS organizations (
+                tenant_id        TEXT PRIMARY KEY,
+                display_name     TEXT,
+                primary_domain   TEXT,
+                phone_number     TEXT,
+                email            TEXT,
+                city             TEXT,
+                state            TEXT,
+                country          TEXT,
+                street           TEXT,
+                license          TEXT,
+                license_exp_date TEXT,
+                users_count      INTEGER DEFAULT 0,
+                groups_count     INTEGER DEFAULT 0,
+                apps_count       INTEGER DEFAULT 0,
+                devices_count    INTEGER DEFAULT 0,
+                updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS customers (
+                customer_id      TEXT PRIMARY KEY,
+                name             TEXT,
+                domain_id        TEXT,
+                tenant_id        TEXT,
+                phone            TEXT,
+                email            TEXT,
+                plan_tier        TEXT DEFAULT 'Bronze',
+                licenses_count   INTEGER DEFAULT 0,
+                license_exp_date TEXT,
+                updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
+            );
         """)
         db.commit()
 

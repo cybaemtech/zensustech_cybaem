@@ -128,6 +128,15 @@ async def get_m365_checks(
             "total_checks": len(checks_list),
             "checks": checks_list
         }
+    except psycopg.OperationalError as db_err:
+        logger.warning(f"PostgreSQL unavailable for M365 checks: {db_err}")
+        return {
+            "success": False,
+            "tenant_id": tenant_id,
+            "total_checks": 0,
+            "checks": [],
+            "warning": f"PostgreSQL database unavailable: {db_err}"
+        }
     except Exception as e:
         logger.error(f"Error fetching M365 checks: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to fetch M365 checks: {str(e)}")
@@ -191,12 +200,20 @@ async def get_m365_executive_report(
         if not report:
             sync_service = M365SyncService(tenant_id=tenant_id)
             await sync_service.sync_all()
-            return await get_m365_executive_report(tenant_id=tenant_id)
+            return await get_m365_executive_report(request=request, tenant_id=tenant_id)
 
         return {
             "success": True,
             "tenant_id": tenant_id,
             "report": report
+        }
+    except psycopg.OperationalError as db_err:
+        logger.warning(f"PostgreSQL unavailable for executive report: {db_err}")
+        return {
+            "success": False,
+            "tenant_id": tenant_id,
+            "report": None,
+            "warning": f"PostgreSQL database unavailable: {db_err}"
         }
     except Exception as e:
         logger.error(f"Error fetching executive report: {e}", exc_info=True)
@@ -219,6 +236,14 @@ async def sync_m365_live_data(
         sync_service = M365SyncService(tenant_id=tenant_id)
         result = await sync_service.sync_all()
         return result
+    except psycopg.OperationalError as db_err:
+        logger.warning(f"PostgreSQL unavailable for M365 sync: {db_err}")
+        return {
+            "success": False,
+            "tenant_id": tenant_id,
+            "synced": False,
+            "warning": f"PostgreSQL database unavailable: {db_err}"
+        }
     except Exception as e:
         logger.error(f"Error syncing M365 live data: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Sync failed: {str(e)}")
@@ -259,6 +284,9 @@ async def get_db_licenses(
                         "expirationDate": r[8].isoformat() if hasattr(r[8], "isoformat") else str(r[8] or "")
                     })
         return {"success": True, "tenant_id": tenant_id, "licenses": items}
+    except psycopg.OperationalError as db_err:
+        logger.warning(f"PostgreSQL unavailable for DB licenses: {db_err}")
+        return {"success": False, "tenant_id": tenant_id, "licenses": [], "warning": f"PostgreSQL database unavailable: {db_err}"}
     except Exception as e:
         logger.error(f"Error fetching DB licenses: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
